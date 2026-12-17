@@ -1,0 +1,24 @@
+{
+  "_note": "Shortlist after Phase 0 (gate v1). 'sha256' for Ollama blobs is the blob file name, which Ollama derives from the content (SHA-256); null = not recorded. 'format' is the prompt format detected from the GGUF's embedded chat template.",
+  "gate": "v1: prompt v2, task set v2 (72 tasks), admitted if it loads in the pinned llama.cpp, 0 crashes, step-mode correct >= 80 %",
+  "llama_cpp": {"tag": "b13039", "commit": "e07f2c6cb5a89f7a6439f39656fc24d2ad80455e"},
+  "models": [
+    {"name": "qwen2.5-coder:1.5b", "source": "ollama", "quant": "Q4_K_M", "format": "chatml",
+     "sha256": "29d8c98fa6b098e200069bfb88b9508dc3e85586d20cba59f8dda9a808165104",
+     "scores": {"step": 94.4, "grammar": 91.7, "free": 0.0, "free_fences_stripped": 80.6}},
+    {"name": "qwen3:0.6b", "source": "ollama", "quant": "Q4_K_M", "format": "chatml-nothink",
+     "sha256": "7f4030143c1c477224c5434f8272c662a8b042079a0a584f0a27a1684fe2e1fa",
+     "scores": {"step": 86.1, "grammar": 83.3, "free": 76.4, "free_fences_stripped": 76.4}},
+    {"name": "llama3.2:1b", "source": "ollama", "quant": "Q8_0", "format": "llama3",
+     "sha256": "74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45",
+     "scores": {"step": 90.3, "grammar": 68.1, "free": 61.1, "free_fences_stripped": 62.5}},
+    {"name": "qwen2.5-0.5b-instruct-q8_0", "source": "file", "quant": "Q8_0", "format": "chatml",
+     "sha256": null, "alternative_to": "llama3.2:1b",
+     "scores": {"step": 90.3, "grammar": 70.8, "free": 34.7, "free_fences_stripped": 52.8}}
+  ],
+  "tracked_not_prioritised": [
+    {"name": "Qwen3.5-0.8B (Hugging Face, llama.cpp format)", "quant": "Q4_K_M", "format": "chatml-nothink",
+     "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+     "scores": {"step": 83.3, "grammar": 65.3, "free": 59.7}}
+  ]
+}

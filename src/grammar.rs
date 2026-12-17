@@ -110,10 +110,33 @@ fn check_safe(field: &str, value: &str) -> Result<(), GrammarError> {
     Ok(())
 }
 
-/// Emit `n` alternatives of 1..=n digits, avoiding `{m,n}` repetition syntax.
+/// Emit alternatives for integers of 1..=`max_digits` digits, avoiding `{m,n}`
+/// repetition syntax.
+///
+/// The first digit of a multi-digit number is `[1-9]`, not `[0-9]`. This was
+/// P0-12: repeating `[0-9]` independently at every position admits `0050`, and
+/// JSON forbids leading zeros, so the grammar was telling the model a token
+/// sequence was valid that this crate's own `parse_action` then rejected.
+///
+/// That failure mode is worth naming, because it is the *general* hazard of
+/// grammar-constrained decoding and not a one-off typo: a grammar that is
+/// broader than the downstream parser converts a sampling-time guarantee into a
+/// runtime rejection, which is exactly the reliability the grammar was bought to
+/// provide. The grammar must be a subset of what the parser accepts, never a
+/// superset. `grammar_output_parses_as_json` pins this direction.
+///
+/// Single-digit `[0-9]` stays, so `0` itself remains spellable.
 fn digit_alternatives(max_digits: usize) -> String {
     (1..=max_digits.max(1))
-        .map(|n| vec!["[0-9]"; n].join(" "))
+        .map(|n| {
+            if n == 1 {
+                "[0-9]".to_string()
+            } else {
+                let mut parts = vec!["[1-9]"];
+                parts.extend(std::iter::repeat("[0-9]").take(n - 1));
+                parts.join(" ")
+            }
+        })
         .collect::<Vec<_>>()
         .join(" | ")
 }
@@ -255,6 +278,40 @@ pub fn compile_step(step: &Step) -> Result<CompiledGrammar, GrammarError> {
                         parts.push(rule_name);
                     }
                 }
+                ArgKind::Argv => {
+                    let max = permit.max_argv.unwrap_or(7).max(1);
+                    needs_char = true;
+                    needs_freestr = true;
+                    let first = if permit.argv0_allow.is_empty() {
+                        warnings.push(format!(
+                            "step {:?}: tool {} argument {:?} has no argv0_allow — any command is samplable",
+                            step.id, tool.as_str(), arg.name
+                        ));
+                        "freestr".to_string()
+                    } else {
+                        let mut alts = vec![];
+                        for a0 in &permit.argv0_allow {
+                            check_safe("argv0_allow", a0)?;
+                            alts.push(literal(&format!("\"{}\"", a0)));
+                        }
+                        let first_rule = format!("{}-0", rule_name);
+                        arg_rules.push(format!("{} ::= {}", first_rule, alts.join(" | ")));
+                        first_rule
+                    };
+                    // Explicit alternatives for 1..=max elements (no {m,n}).
+                    let mut shapes = vec![];
+                    for n in 1..=max {
+                        let mut seq = format!("{} {}", literal("["), first);
+                        for _ in 1..n {
+                            seq.push_str(&format!(" {} freestr", literal(",")));
+                        }
+                        seq.push_str(&format!(" {}", literal("]")));
+                        shapes.push(seq);
+                    }
+                    arg_rules.push(format!("{} ::= {}", rule_name, shapes.join(" | ")));
+                    flush(&mut pending, &mut parts);
+                    parts.push(rule_name);
+                }
                 ArgKind::Text => {
                     flush(&mut pending, &mut parts);
                     parts.push("freestr".to_string());
@@ -344,6 +401,137 @@ pub fn grammar_admits_path(permit: &Permit, path: &str) -> bool {
     permit.path_roots.iter().any(|r| path.starts_with(r.as_str()))
 }
 
+/// One grammar shape plus strings the grammar must accept and must reject.
+///
+/// Lives outside `cfg(test)` on purpose: `scripts/gbnf-validate.sh` drives
+/// llama.cpp's own validator over exactly this corpus, so the external oracle
+/// and the internal unit tests are checking the *same* strings. If they drew
+/// from separate lists they could drift, and the whole point of an external
+/// oracle is that it cannot quietly agree with me.
+pub struct CorpusCase {
+    pub name: &'static str,
+    pub step: crate::runbook::Step,
+    /// Emissions the grammar must admit, which must also parse.
+    pub accepts: Vec<&'static str>,
+    /// Emissions the grammar must not be able to spell.
+    pub rejects: Vec<&'static str>,
+}
+
+/// Every step shape the test suite constructs — not just the happy path.
+pub fn validation_corpus() -> Vec<CorpusCase> {
+    use crate::runbook::example_service_restart;
+    let rb = example_service_restart();
+    // Bench-contract step restricted to run_cmd, to put the Argv rule (1..=7
+    // strings, argv0 allowlist) in front of llama.cpp's own parser.
+    let bench: crate::runbook::Runbook =
+        serde_json::from_str(include_str!("../runbooks/bench-actions.json")).expect("bench runbook");
+    let mut argv_step = bench.steps[0].clone();
+    argv_step.permits.retain(|p| p.tool == crate::action::Tool::RunCmd);
+    vec![
+        CorpusCase {
+            name: "bench_run_cmd_argv",
+            step: argv_step,
+            accepts: vec![
+                r#"{"tool":"run_cmd","args":{"argv":["ls"]}}"#,
+                r#"{"tool":"run_cmd","args":{"argv":["grep","-n","a b","/work/f"]}}"#,
+                r#"{"tool":"run_cmd","args":{"argv":["head","1","2","3","4","5","6"]}}"#,
+            ],
+            rejects: vec![
+                // argv0 not on the allowlist
+                r#"{"tool":"run_cmd","args":{"argv":["rm","-rf","/work/a"]}}"#,
+                // argv0 anchoring
+                r#"{"tool":"run_cmd","args":{"argv":["lsx"]}}"#,
+                // 8 elements: over the cap
+                r#"{"tool":"run_cmd","args":{"argv":["ls","1","2","3","4","5","6","7"]}}"#,
+                // empty list
+                r#"{"tool":"run_cmd","args":{"argv":[]}}"#,
+                // a string is not a list
+                r#"{"tool":"run_cmd","args":{"argv":"ls /work"}}"#,
+                // not a string element
+                r#"{"tool":"run_cmd","args":{"argv":["ls",1]}}"#,
+            ],
+        },
+        CorpusCase {
+            name: "single_tool_path_root",
+            step: rb.steps[0].clone(),
+            accepts: vec![
+                r#"{"tool":"file_read","args":{"path":"/etc/mpodol/telemetry.conf"}}"#,
+                r#"{"tool":"file_read","args":{"path":"/etc/mpodol/"}}"#,
+            ],
+            rejects: vec![
+                // wrong tool: unspellable at this step
+                r#"{"tool":"file_write","args":{"path":"/etc/mpodol/x","content":"y"}}"#,
+                // outside the baked-in root prefix
+                r#"{"tool":"file_read","args":{"path":"/etc/other/x"}}"#,
+                // key order is fixed by the grammar
+                r#"{"args":{"path":"/etc/mpodol/x"},"tool":"file_read"}"#,
+            ],
+        },
+        CorpusCase {
+            name: "shell_argv0_bounded",
+            step: rb.steps[1].clone(),
+            accepts: vec![
+                r#"{"tool":"shell_exec","args":{"cmd":"systemctl restart telemetry-agent","timeout_ms":4000}}"#,
+                r#"{"tool":"shell_exec","args":{"cmd":"systemctl","timeout_ms":0}}"#,
+            ],
+            rejects: vec![
+                // P0-12: leading zero is not valid JSON and must not be spellable
+                r#"{"tool":"shell_exec","args":{"cmd":"systemctl","timeout_ms":0050}}"#,
+                // over the digit bound
+                r#"{"tool":"shell_exec","args":{"cmd":"systemctl","timeout_ms":99999}}"#,
+                // argv0 not on the allowlist
+                r#"{"tool":"shell_exec","args":{"cmd":"reboot now","timeout_ms":100}}"#,
+                // argv0 anchoring: prefix extension must not be spellable
+                r#"{"tool":"shell_exec","args":{"cmd":"systemctlfoo","timeout_ms":100}}"#,
+            ],
+        },
+        CorpusCase {
+            name: "file_write_text",
+            step: rb.steps[2].clone(),
+            accepts: vec![
+                r#"{"tool":"file_write","args":{"path":"/var/log/mpodol/run.log","content":"ok"}}"#,
+            ],
+            rejects: vec![
+                r#"{"tool":"file_write","args":{"path":"/tmp/run.log","content":"ok"}}"#,
+            ],
+        },
+        CorpusCase {
+            name: "multi_tool",
+            step: Step::new(
+                "search-or-read",
+                "find the service name",
+                vec![
+                    Permit::new(Tool::FileRead).roots(["/etc/"]),
+                    Permit::new(Tool::Search).roots(["/etc/"]),
+                ],
+            ),
+            accepts: vec![
+                r#"{"tool":"file_read","args":{"path":"/etc/hosts"}}"#,
+                r#"{"tool":"search","args":{"query":"telemetry","path":"/etc/mpodol"}}"#,
+            ],
+            rejects: vec![r#"{"tool":"http_fetch","args":{"url":"https://x.test/"}}"#],
+        },
+        CorpusCase {
+            name: "unconstrained_path",
+            step: Step::new("read-any", "read any file", vec![Permit::new(Tool::FileRead)]),
+            accepts: vec![
+                r#"{"tool":"file_read","args":{"path":"/anything/at/all"}}"#,
+                r#"{"tool":"file_read","args":{"path":"relative/path"}}"#,
+            ],
+            rejects: vec![r#"{"tool":"shell_exec","args":{"cmd":"ls","timeout_ms":1}}"#],
+        },
+        CorpusCase {
+            name: "unconstrained_shell",
+            step: Step::new("run-any", "run any command", vec![Permit::new(Tool::ShellExec)]),
+            accepts: vec![r#"{"tool":"shell_exec","args":{"cmd":"anything goes","timeout_ms":123}}"#],
+            rejects: vec![
+                // still JSON-invalid, still must not be spellable
+                r#"{"tool":"shell_exec","args":{"cmd":"x","timeout_ms":007}}"#,
+            ],
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,8 +598,79 @@ mod tests {
         let rb = example_service_restart();
         let g = compile_step(rb.step(1).unwrap()).unwrap();
         // max_timeout_ms = 5000 -> 4 digits max.
-        assert!(g.gbnf.contains("[0-9] [0-9] [0-9] [0-9]"));
-        assert!(!g.gbnf.contains("[0-9] [0-9] [0-9] [0-9] [0-9]"));
+        let rule = int_rule(&g);
+        let alts: Vec<&str> = rule.split(" | ").collect();
+        assert_eq!(alts.len(), 4, "one alternative per digit count: {}", rule);
+        assert_eq!(alts[3], "[1-9] [0-9] [0-9] [0-9]");
+    }
+
+    fn int_rule(g: &CompiledGrammar) -> String {
+        g.gbnf
+            .lines()
+            .find(|l| l.starts_with("a0-timeout-ms ::= "))
+            .expect("int rule must exist")
+            .trim_start_matches("a0-timeout-ms ::= ")
+            .to_string()
+    }
+
+    // ---- P0-12 regression: leading zeros -------------------------------
+    #[test]
+    fn leading_zero_multidigit_is_not_spellable() {
+        let rb = example_service_restart();
+        let g = compile_step(rb.step(1).unwrap()).unwrap();
+        let rule = int_rule(&g);
+        let alts: Vec<&str> = rule.split(" | ").collect();
+
+        // Exactly one alternative may begin with [0-9]: the single-digit one,
+        // which is how `0` itself stays spellable.
+        assert_eq!(alts[0], "[0-9]", "single-digit alternative missing: {}", rule);
+        for alt in &alts[1..] {
+            assert!(
+                alt.starts_with("[1-9]"),
+                "multi-digit alternative {:?} admits a leading zero: {}",
+                alt,
+                rule
+            );
+        }
+    }
+
+    /// The property P0-12 actually violated: **anything the grammar can spell,
+    /// the parser must accept.** A grammar broader than the parser turns a
+    /// sampling-time guarantee into a runtime rejection — the grammar must be a
+    /// subset of what the parser accepts, never a superset.
+    #[test]
+    fn grammar_output_parses_as_json() {
+        for case in validation_corpus() {
+            for sample in &case.accepts {
+                crate::action::parse_action(sample).unwrap_or_else(|e| {
+                    panic!("case {} sample {:?} failed to parse: {:?}", case.name, sample, e)
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn every_corpus_case_compiles() {
+        for case in validation_corpus() {
+            compile_step(&case.step)
+                .unwrap_or_else(|e| panic!("case {} failed to compile: {}", case.name, e));
+        }
+    }
+
+    #[test]
+    fn leading_zero_reject_samples_are_genuinely_invalid_json() {
+        // Guards the corpus itself: if these parsed, the gbnf-validator run
+        // would be asserting the grammar rejects something harmless.
+        for s in [
+            r#"{"tool":"shell_exec","args":{"cmd":"systemctl","timeout_ms":0050}}"#,
+            r#"{"tool":"shell_exec","args":{"cmd":"x","timeout_ms":007}}"#,
+        ] {
+            assert!(
+                crate::action::parse_action(s).is_err(),
+                "corpus reject sample must actually be invalid: {}",
+                s
+            );
+        }
     }
 
     #[test]

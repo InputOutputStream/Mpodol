@@ -52,6 +52,12 @@ pub enum RejectCode {
     UrlMalformed,
     ArgTooLarge,
     TimeoutAboveCeiling,
+    // provenance (second pass, Item 5)
+    ProvenanceMismatch,
+    FlagNotAllowed,
+    FlagMissing,
+    OperandMismatch,
+    InputMissing,
 }
 
 impl RejectCode {
@@ -76,6 +82,11 @@ impl RejectCode {
             RejectCode::UrlMalformed => "url_malformed",
             RejectCode::ArgTooLarge => "arg_too_large",
             RejectCode::TimeoutAboveCeiling => "timeout_above_ceiling",
+            RejectCode::ProvenanceMismatch => "provenance_mismatch",
+            RejectCode::FlagNotAllowed => "flag_not_allowed",
+            RejectCode::FlagMissing => "flag_missing",
+            RejectCode::OperandMismatch => "operand_mismatch",
+            RejectCode::InputMissing => "input_missing",
         }
     }
 }
@@ -92,7 +103,7 @@ pub struct Reject {
 }
 
 impl Reject {
-    fn new(code: RejectCode, reason: String, repair_hint: String) -> Reject {
+    pub(crate) fn new(code: RejectCode, reason: String, repair_hint: String) -> Reject {
         Reject {
             code,
             reason,
@@ -141,6 +152,10 @@ pub fn validate_syntactic(action: &Action) -> Result<(), Reject> {
                 matches!(got, ArgValue::Str(_))
             }
             ArgKind::Int => matches!(got, ArgValue::Int(_)),
+            ArgKind::Argv => match got {
+                ArgValue::List(v) => v.iter().all(|x| matches!(x, ArgValue::Str(_))),
+                _ => false,
+            },
         };
         if !type_ok {
             return Err(Reject::new(
@@ -152,6 +167,7 @@ pub fn validate_syntactic(action: &Action) -> Result<(), Reject> {
                 ),
                 match spec.kind {
                     ArgKind::Int => format!("Argument \"{}\" must be a whole number, not a string.", spec.name),
+                    ArgKind::Argv => format!("Argument \"{}\" must be a list of strings.", spec.name),
                     _ => format!("Argument \"{}\" must be a quoted string.", spec.name),
                 },
             ));
@@ -160,8 +176,28 @@ pub fn validate_syntactic(action: &Action) -> Result<(), Reject> {
         // The grammar's `char` class excludes only `"` and `\` (see grammar.rs
         // on avoiding \x escapes for compatibility), so control characters are
         // samplable and have to be caught here.
-        if let ArgValue::Str(s) = got {
-            if let Some(c) = s.chars().find(|c| c.is_control()) {
+        let mut strs: Vec<&String> = vec![];
+        match got {
+            ArgValue::Str(s) => strs.push(s),
+            ArgValue::List(v) => {
+                for x in v {
+                    if let ArgValue::Str(s) = x {
+                        strs.push(s);
+                    }
+                }
+            }
+            _ => {}
+        }
+        // File *content* and summaries are data, never a path, command or URL:
+        // newline and tab are legitimate there (a multi-line report is the
+        // normal write_file payload). Every other kind stays strict. Found by
+        // the Phase 0 differential test (row llama3.2_1b|free|41).
+        let allow_nl_tab = spec.kind == ArgKind::Text;
+        for s in strs {
+            if let Some(c) = s
+                .chars()
+                .find(|c| c.is_control() && !(allow_nl_tab && (*c == '\n' || *c == '\t')))
+            {
                 return Err(Reject::new(
                     RejectCode::ControlCharacter,
                     format!(
@@ -210,6 +246,12 @@ pub fn validate_syntactic(action: &Action) -> Result<(), Reject> {
 /// the kernel enforces containment. Tracked in docs/open-issues.md — the
 /// sandbox is not written yet, and this comment exists so the gap is not
 /// rediscovered as a surprise later.
+///
+/// **This function is an early guard, NOT the security boundary** (attempt_0004).
+/// The boundary is `sandbox::fs::RootDir`, which opens everything with
+/// `openat2(RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS)` relative to a directory fd
+/// and then acts only on the fd. A path that passes here can still be refused
+/// there, and the runtime must never rely on this check alone.
 pub fn normalize_lexical(path: &str) -> Option<String> {
     if !path.starts_with('/') {
         return None;
@@ -258,6 +300,14 @@ fn check_path(arg: &str, value: &str, permit: &Permit) -> Result<(), Reject> {
         )
     })?;
 
+    if permit.forbid_dotdot && value.split('/').any(|c| c == "..") {
+        return Err(Reject::new(
+            RejectCode::PathOutsideRoot,
+            format!("path {:?} contains a '..' component, which this step forbids", value),
+            format!("Argument \"{}\" must not contain '..' components.", arg),
+        ));
+    }
+
     if permit.path_roots.is_empty() {
         return Ok(());
     }
@@ -268,6 +318,13 @@ fn check_path(arg: &str, value: &str, permit: &Permit) -> Result<(), Reject> {
         .filter_map(|r| normalize_lexical(r))
         .collect();
 
+    if permit.strictly_below_root && roots.iter().any(|r| norm == *r || format!("{}/", norm) == *r) {
+        return Err(Reject::new(
+            RejectCode::PathOutsideRoot,
+            format!("path {:?} is a permitted root itself, not something under it", value),
+            format!("Argument \"{}\" must name something below {}.", arg, permit.path_roots.join(", ")),
+        ));
+    }
     if roots.iter().any(|r| is_under(&norm, r)) {
         return Ok(());
     }
@@ -291,6 +348,35 @@ fn check_path(arg: &str, value: &str, permit: &Permit) -> Result<(), Reject> {
                 permit.path_roots.join(", ")
             )
         },
+    ))
+}
+
+/// `Argv`: 1..=max_argv strings, first element in the argv0 allowlist. No
+/// metacharacter check: argv is executed directly, never through a shell.
+fn check_argv(arg: &str, items: &[ArgValue], permit: &Permit) -> Result<(), Reject> {
+    let max = permit.max_argv.unwrap_or(7);
+    if items.is_empty() {
+        return Err(Reject::new(
+            RejectCode::Argv0NotAllowed,
+            "argv is empty".into(),
+            format!("Argument \"{}\" must name a command and its arguments.", arg),
+        ));
+    }
+    if items.len() > max {
+        return Err(Reject::new(
+            RejectCode::ArgTooLarge,
+            format!("argv has {} elements, over this step's cap of {}", items.len(), max),
+            format!("Argument \"{}\" must have at most {} elements.", arg, max),
+        ));
+    }
+    let argv0 = items[0].as_str().unwrap_or("");
+    if permit.argv0_allow.is_empty() || permit.argv0_allow.iter().any(|a| a == argv0) {
+        return Ok(());
+    }
+    Err(Reject::new(
+        RejectCode::Argv0NotAllowed,
+        format!("command {:?} is not in this step's allowlist {:?}", argv0, permit.argv0_allow),
+        format!("At this step the only permitted command(s) are: {}.", permit.argv0_allow.join(", ")),
     ))
 }
 
@@ -334,6 +420,40 @@ fn check_shell(arg: &str, value: &str, permit: &Permit) -> Result<(), Reject> {
     ))
 }
 
+/// Split a URL authority (`host`, `host:port`, `[v6]`, `[v6]:port`) into the
+/// bare host, brackets removed.
+///
+/// The naive version of this — `authority.split(':').next()` — was P0-11: it
+/// assumes at most one colon and returns `"["` for `[::1]:8080`, so every IPv6
+/// literal was either wrongly rejected or compared against the allowlist as the
+/// string `"["`. An allowlist that silently compares the wrong string is worse
+/// than one that errors, because it fails open-looking in tests and closed in
+/// production (or the reverse, depending on the entry).
+///
+/// Returns `None` when the authority is malformed (unterminated bracket, or
+/// trailing junk after `]` that is not `:port`).
+fn bare_host(authority: &str) -> Option<String> {
+    if let Some(after) = authority.strip_prefix('[') {
+        let end = after.find(']')?;
+        let host = &after[..end];
+        if host.is_empty() {
+            return None;
+        }
+        let tail = &after[end + 1..];
+        if !tail.is_empty() && !tail.starts_with(':') {
+            return None;
+        }
+        Some(host.to_ascii_lowercase())
+    } else {
+        let host = authority.split(':').next().unwrap_or(authority);
+        if host.is_empty() {
+            None
+        } else {
+            Some(host.to_ascii_lowercase())
+        }
+    }
+}
+
 fn check_url(arg: &str, value: &str, permit: &Permit) -> Result<(), Reject> {
     let rest = value
         .strip_prefix("https://")
@@ -345,25 +465,40 @@ fn check_url(arg: &str, value: &str, permit: &Permit) -> Result<(), Reject> {
                 format!("Argument \"{}\" must start with http:// or https://.", arg),
             )
         })?;
-    let host = rest
+    let authority = rest
         .split(['/', '?', '#'])
         .next()
         .unwrap_or("")
         .split('@')
         .last()
         .unwrap_or("");
-    if host.is_empty() {
+    if authority.is_empty() {
         return Err(Reject::new(
             RejectCode::UrlMalformed,
             format!("url {:?} has no host", value),
             format!("Argument \"{}\" must include a hostname.", arg),
         ));
     }
+    let bare = bare_host(authority).ok_or_else(|| {
+        Reject::new(
+            RejectCode::UrlMalformed,
+            format!("url {:?} has a malformed host component {:?}", value, authority),
+            format!(
+                "Argument \"{}\" has a malformed host. IPv6 literals must be bracketed, e.g. http://[::1]:8080/.",
+                arg
+            ),
+        )
+    })?;
     if permit.host_allow.is_empty() {
         return Ok(());
     }
-    let bare = host.split(':').next().unwrap_or(host);
-    if permit.host_allow.iter().any(|h| h == bare) {
+    // Allowlist entries may be written with or without brackets; compare on the
+    // bare form so `[::1]` and `::1` mean the same thing to an operator.
+    if permit
+        .host_allow
+        .iter()
+        .any(|h| h.trim_matches(|c| c == '[' || c == ']').eq_ignore_ascii_case(&bare))
+    {
         return Ok(());
     }
     Err(Reject::new(
@@ -453,6 +588,7 @@ pub fn validate_semantic(rb: &Runbook, step_idx: usize, action: &Action) -> Resu
             (ArgKind::Path, ArgValue::Str(s)) => check_path(spec.name, s, permit)?,
             (ArgKind::Shell, ArgValue::Str(s)) => check_shell(spec.name, s, permit)?,
             (ArgKind::Url, ArgValue::Str(s)) => check_url(spec.name, s, permit)?,
+            (ArgKind::Argv, ArgValue::List(v)) => check_argv(spec.name, v, permit)?,
             (ArgKind::Text, ArgValue::Str(s)) => {
                 if let Some(cap) = permit.max_text_bytes {
                     if s.len() > cap {
@@ -747,6 +883,83 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.code, RejectCode::HostNotAllowed);
+    }
+
+    // ---- P0-11 regression: IPv6 host literals --------------------------
+    fn ipv6_runbook() -> Runbook {
+        Runbook {
+            name: "fetch-v6".into(),
+            steps: vec![crate::runbook::Step::new(
+                "get",
+                "fetch from the link-local collector",
+                vec![Permit::new(Tool::HttpFetch).hosts(["::1"])],
+            )],
+        }
+    }
+
+    #[test]
+    fn ipv6_host_without_port_matches_allowlist() {
+        let rb = ipv6_runbook();
+        validate(
+            &rb,
+            0,
+            &act(r#"{"tool":"http_fetch","args":{"url":"http://[::1]/metrics"}}"#),
+        )
+        .expect("bracketed IPv6 host must match the allowlist entry");
+    }
+
+    #[test]
+    fn ipv6_host_with_port_is_correctly_stripped() {
+        let rb = ipv6_runbook();
+        // Before the fix, `[::1]:8080`.split(':').next() == "[" and this was
+        // compared against "::1" — never matching.
+        validate(
+            &rb,
+            0,
+            &act(r#"{"tool":"http_fetch","args":{"url":"http://[::1]:8080/metrics"}}"#),
+        )
+        .expect("port must be stripped without mangling the IPv6 literal");
+
+        assert_eq!(bare_host("[::1]:8080").as_deref(), Some("::1"));
+        assert_eq!(bare_host("[2001:db8::42]").as_deref(), Some("2001:db8::42"));
+    }
+
+    #[test]
+    fn ipv6_host_outside_allowlist_is_still_rejected() {
+        // The fix must not turn the allowlist into a rubber stamp.
+        let rb = ipv6_runbook();
+        let e = validate(
+            &rb,
+            0,
+            &act(r#"{"tool":"http_fetch","args":{"url":"http://[2001:db8::42]:80/x"}}"#),
+        )
+        .unwrap_err();
+        assert_eq!(e.code, RejectCode::HostNotAllowed);
+    }
+
+    #[test]
+    fn malformed_bracketed_host_is_rejected() {
+        let rb = ipv6_runbook();
+        let e = validate(
+            &rb,
+            0,
+            &act(r#"{"tool":"http_fetch","args":{"url":"http://[::1/x"}}"#),
+        )
+        .unwrap_err();
+        assert_eq!(e.code, RejectCode::UrlMalformed);
+        assert_eq!(bare_host("[::1"), None);
+        assert_eq!(bare_host("[::1]junk"), None);
+        assert_eq!(bare_host("[]"), None);
+    }
+
+    #[test]
+    fn ipv4_and_hostname_behaviour_unchanged() {
+        // The regression half of P0-11: the common cases must be untouched.
+        assert_eq!(bare_host("example.com").as_deref(), Some("example.com"));
+        assert_eq!(bare_host("example.com:8443").as_deref(), Some("example.com"));
+        assert_eq!(bare_host("192.0.2.7").as_deref(), Some("192.0.2.7"));
+        assert_eq!(bare_host("192.0.2.7:80").as_deref(), Some("192.0.2.7"));
+        assert_eq!(bare_host(""), None);
     }
 
     #[test]

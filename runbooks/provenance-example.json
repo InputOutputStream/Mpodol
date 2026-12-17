@@ -1,0 +1,24 @@
+{
+  "name": "provenance-example",
+  "steps": [
+    {
+      "id": "save-note",
+      "intent": "Write the note text the user gave, exactly as given, to the note file.",
+      "llm": "skip",
+      "permits": [
+        {"tool": "write_file", "path_roots": ["/work/"], "forbid_dotdot": true, "strictly_below_root": true,
+         "rules": {"path": [{"kind": "fixed", "value": "/work/note.txt"}],
+                   "content": [{"kind": "equals_input", "input": "note_text"}]}}
+      ]
+    },
+    {
+      "id": "find-errors",
+      "intent": "Search the log for the pattern the user gave.",
+      "permits": [
+        {"tool": "run_cmd", "argv0_allow": ["grep"], "max_argv": 5,
+         "rules": {"argv": [{"kind": "allowed_flags", "allowed": ["-n", "-i", "-c"], "required": ["-n"]},
+                            {"kind": "operand_order", "operands": [{"input": "pattern"}, {"literal": "/work/app.log"}]}]}}
+      ]
+    }
+  ]
+}

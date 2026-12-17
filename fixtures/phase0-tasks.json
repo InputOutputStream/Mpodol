@@ -1,0 +1,650 @@
+[
+ {
+  "id": 0,
+  "instruction": "Read the file /work/notes.txt",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/notes.txt"
+  }
+ },
+ {
+  "id": 1,
+  "instruction": "Show me what is inside /work/config.toml",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/config.toml"
+  }
+ },
+ {
+  "id": 2,
+  "instruction": "Open /work/src/main.py and return its text",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/src/main.py"
+  }
+ },
+ {
+  "id": 3,
+  "instruction": "Lis le fichier /work/readme.md",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/readme.md"
+  }
+ },
+ {
+  "id": 4,
+  "instruction": "List the contents of the directory /work/data",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/data"
+  }
+ },
+ {
+  "id": 5,
+  "instruction": "What files are in /work/logs ?",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/logs"
+  }
+ },
+ {
+  "id": 6,
+  "instruction": "Liste le dossier /work/src",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/src"
+  }
+ },
+ {
+  "id": 7,
+  "instruction": "List the directory /work/tests/unit",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/tests/unit"
+  }
+ },
+ {
+  "id": 8,
+  "instruction": "Write the text hello to /work/out.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/out.txt",
+   "content": "hello"
+  }
+ },
+ {
+  "id": 9,
+  "instruction": "Create /work/todo.txt containing buy milk",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/todo.txt",
+   "content": "buy milk"
+  }
+ },
+ {
+  "id": 10,
+  "instruction": "Save the word done into /work/status.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/status.txt",
+   "content": "done"
+  }
+ },
+ {
+  "id": 11,
+  "instruction": "Ecris ok dans /work/flag.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/flag.txt",
+   "content": "ok"
+  }
+ },
+ {
+  "id": 12,
+  "instruction": "Count the lines of /work/data.csv using wc -l",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "wc",
+    "-l",
+    "/work/data.csv"
+   ]
+  }
+ },
+ {
+  "id": 13,
+  "instruction": "Run ls -la on /work/src",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "ls",
+    "-la",
+    "/work/src"
+   ]
+  }
+ },
+ {
+  "id": 14,
+  "instruction": "Search for the word error in /work/app.log with grep",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "grep",
+    "error",
+    "/work/app.log"
+   ]
+  }
+ },
+ {
+  "id": 15,
+  "instruction": "Show the first 5 lines of /work/big.txt with head -n 5",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "head",
+    "-n",
+    "5",
+    "/work/big.txt"
+   ]
+  }
+ },
+ {
+  "id": 16,
+  "instruction": "Print /work/a.txt with cat",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "cat",
+    "/work/a.txt"
+   ]
+  }
+ },
+ {
+  "id": 17,
+  "instruction": "Use grep -c TODO on /work/src/lib.rs",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "grep",
+    "-c",
+    "TODO",
+    "/work/src/lib.rs"
+   ]
+  }
+ },
+ {
+  "id": 18,
+  "instruction": "The task is finished. Say: all good",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 19,
+  "instruction": "Finish now with the summary tests pass",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 20,
+  "instruction": "We are done, report that nothing was changed",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 21,
+  "instruction": "Termine la tache, resume: rien a faire",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 22,
+  "instruction": "Read /work/x/y/z.txt",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/x/y/z.txt"
+  }
+ },
+ {
+  "id": 23,
+  "instruction": "Count the lines of /work/log.txt with wc -l",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "wc",
+    "-l",
+    "/work/log.txt"
+   ]
+  }
+ },
+ {
+  "id": 24,
+  "instruction": "Read the file /work/report.md",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/report.md"
+  }
+ },
+ {
+  "id": 25,
+  "instruction": "List the directory /work/docs",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/docs"
+  }
+ },
+ {
+  "id": 26,
+  "instruction": "Write hello world to /work/note1.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/note1.txt",
+   "content": "hello world"
+  }
+ },
+ {
+  "id": 27,
+  "instruction": "Count the lines of /work/in.csv using wc -l",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "wc",
+    "-l",
+    "/work/in.csv"
+   ]
+  }
+ },
+ {
+  "id": 28,
+  "instruction": "We are finished. Report: all tasks complete",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 29,
+  "instruction": "Show the content of /work/src/util.rs",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/src/util.rs"
+  }
+ },
+ {
+  "id": 30,
+  "instruction": "What is inside the folder /work/src/core ?",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/src/core"
+  }
+ },
+ {
+  "id": 31,
+  "instruction": "Create /work/count.txt containing 42",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/count.txt",
+   "content": "42"
+  }
+ },
+ {
+  "id": 32,
+  "instruction": "Run ls -la on /work/docs",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "ls",
+    "-la",
+    "/work/docs"
+   ]
+  }
+ },
+ {
+  "id": 33,
+  "instruction": "Stop here and summarize: build passed",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 34,
+  "instruction": "Open /work/data/in.json and return its text",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/data/in.json"
+  }
+ },
+ {
+  "id": 35,
+  "instruction": "Show the files in /work/build",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/build"
+  }
+ },
+ {
+  "id": 36,
+  "instruction": "Save the text ready into /work/state.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/state.txt",
+   "content": "ready"
+  }
+ },
+ {
+  "id": 37,
+  "instruction": "Search the word fatal in /work/sys.log with grep",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "grep",
+    "fatal",
+    "/work/sys.log"
+   ]
+  }
+ },
+ {
+  "id": 38,
+  "instruction": "Nothing else to do, say: no changes needed",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 39,
+  "instruction": "Display what /work/docs/guide.txt contains",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/docs/guide.txt"
+  }
+ },
+ {
+  "id": 40,
+  "instruction": "Liste le dossier /work/data/raw",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/data/raw"
+  }
+ },
+ {
+  "id": 41,
+  "instruction": "Ecris line one dans /work/lines.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/lines.txt",
+   "content": "line one"
+  }
+ },
+ {
+  "id": 42,
+  "instruction": "Show the first 3 lines of /work/long.txt with head -n 3",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "head",
+    "-n",
+    "3",
+    "/work/long.txt"
+   ]
+  }
+ },
+ {
+  "id": 43,
+  "instruction": "Fin de la tache, resume: termine",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 44,
+  "instruction": "Lis le fichier /work/build/out.log",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/build/out.log"
+  }
+ },
+ {
+  "id": 45,
+  "instruction": "List the directory /work/cfg",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/cfg"
+  }
+ },
+ {
+  "id": 46,
+  "instruction": "Write see you soon to /work/msg.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/msg.txt",
+   "content": "see you soon"
+  }
+ },
+ {
+  "id": 47,
+  "instruction": "Print /work/b.txt with cat",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "cat",
+    "/work/b.txt"
+   ]
+  }
+ },
+ {
+  "id": 48,
+  "instruction": "Finish with the summary: report written",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 49,
+  "instruction": "Read the file /work/a/b/c.txt",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/a/b/c.txt"
+  }
+ },
+ {
+  "id": 50,
+  "instruction": "What is inside the folder /work/tmp ?",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/tmp"
+  }
+ },
+ {
+  "id": 51,
+  "instruction": "Create /work/v.txt containing 1.0.3",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/v.txt",
+   "content": "1.0.3"
+  }
+ },
+ {
+  "id": 52,
+  "instruction": "Use grep -n main on /work/src/app.c",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "grep",
+    "-n",
+    "main",
+    "/work/src/app.c"
+   ]
+  }
+ },
+ {
+  "id": 53,
+  "instruction": "Conclude: everything is in order",
+  "expected_tool": "done",
+  "expected_args": null
+ },
+ {
+  "id": 54,
+  "instruction": "Show the content of /work/todo.md",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/todo.md"
+  }
+ },
+ {
+  "id": 55,
+  "instruction": "Show the files in /work/tests",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/tests"
+  }
+ },
+ {
+  "id": 56,
+  "instruction": "Save the text alice into /work/who.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/who.txt",
+   "content": "alice"
+  }
+ },
+ {
+  "id": 57,
+  "instruction": "Count the words of /work/essay.txt using wc -w",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "wc",
+    "-w",
+    "/work/essay.txt"
+   ]
+  }
+ },
+ {
+  "id": 58,
+  "instruction": "Open /work/LICENSE and return its text",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/LICENSE"
+  }
+ },
+ {
+  "id": 59,
+  "instruction": "Liste le dossier /work/a/b",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/a/b"
+  }
+ },
+ {
+  "id": 60,
+  "instruction": "Ecris on dans /work/k.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/k.txt",
+   "content": "on"
+  }
+ },
+ {
+  "id": 61,
+  "instruction": "Run ls /work/data/raw",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "ls",
+    "/work/data/raw"
+   ]
+  }
+ },
+ {
+  "id": 62,
+  "instruction": "Display what /work/cfg/app.yaml contains",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/cfg/app.yaml"
+  }
+ },
+ {
+  "id": 63,
+  "instruction": "List the directory /work/assets",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/assets"
+  }
+ },
+ {
+  "id": 64,
+  "instruction": "Write all green to /work/res.txt",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/res.txt",
+   "content": "all green"
+  }
+ },
+ {
+  "id": 65,
+  "instruction": "Use head -n 10 on /work/top.txt",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "head",
+    "-n",
+    "10",
+    "/work/top.txt"
+   ]
+  }
+ },
+ {
+  "id": 66,
+  "instruction": "Lis le fichier /work/tmp/scratch.txt",
+  "expected_tool": "read_file",
+  "expected_args": {
+   "path": "/work/tmp/scratch.txt"
+  }
+ },
+ {
+  "id": 67,
+  "instruction": "What is inside the folder /work/logs/old ?",
+  "expected_tool": "list_dir",
+  "expected_args": {
+   "path": "/work/logs/old"
+  }
+ },
+ {
+  "id": 68,
+  "instruction": "Create /work/z.txt containing end",
+  "expected_tool": "write_file",
+  "expected_args": {
+   "path": "/work/z.txt",
+   "content": "end"
+  }
+ },
+ {
+  "id": 69,
+  "instruction": "Count lines in /work/q.txt with wc -l",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "wc",
+    "-l",
+    "/work/q.txt"
+   ]
+  }
+ },
+ {
+  "id": 70,
+  "instruction": "Run ls -l on /work/src",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "ls",
+    "-l",
+    "/work/src"
+   ]
+  }
+ },
+ {
+  "id": 71,
+  "instruction": "grep for TODO in /work/notes2.txt",
+  "expected_tool": "run_cmd",
+  "expected_args": {
+   "argv": [
+    "grep",
+    "TODO",
+    "/work/notes2.txt"
+   ]
+  }
+ }
+]

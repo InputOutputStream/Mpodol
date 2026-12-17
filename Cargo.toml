@@ -1,0 +1,28 @@
+[package]
+name = "mpodol-core"
+version = "0.0.1"
+edition = "2021"
+description = "Offline-first agent harness for small language models — portable core"
+license = "Apache-2.0"
+
+# Dependencies are deliberately minimal: this crate has to cross-compile to
+# aarch64-unknown-linux-musl and run on a 4GB Pi (plan §5, §6).
+# Versions are pinned to releases that build on rustc 1.75 — see
+# .mpodol/history/attempt_0001/baseline.md for why the toolchain is 1.75.
+[dependencies]
+serde = { version = "1.0.210", features = ["derive"] }
+serde_json = "1.0.128"
+# P0-6 sandbox: raw syscall numbers, struct layouts and O_* flags differ between x86_64 and aarch64; hand-rolled FFI
+# constants are a silent-failure risk in a security boundary. Exact pin: builds on rustc 1.75.
+libc = "=0.2.158"
+
+[profile.release]
+# NOTE: no `target-cpu=native` / `-march=native` anywhere, ever.
+# Release binaries must run on hardware other than the build machine, and the
+# failure mode is silent (illegal instruction or quiet degradation) — see
+# scripts/check-no-native-arch.sh, which is part of the test gate.
+opt-level = 2
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

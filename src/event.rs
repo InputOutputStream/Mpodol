@@ -86,6 +86,14 @@ pub enum EventKind {
         text: String,
     },
     Error(ErrorRecord),
+    /// Isolation was less than `full` or a request was refused for lack of isolation (P0-6). Logged so a degraded
+    /// run is never silent; the harness must also show `notice` in its output.
+    IsolationNotice {
+        step_id: String,
+        mode: String,
+        missing: Vec<String>,
+        notice: String,
+    },
     /// Compressed resumption point (plan §3.5's scratchpad).
     StateSnapshot {
         step_idx: usize,

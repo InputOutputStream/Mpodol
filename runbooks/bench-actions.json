@@ -1,0 +1,16 @@
+{
+  "name": "bench-actions",
+  "steps": [
+    {
+      "id": "any-action",
+      "intent": "Stand-in 5-tool contract of fixtures/README.md: read_file, list_dir, write_file, run_cmd, done. Paths strictly below /work/ with no '..' component; argv is 1-7 strings with argv0 in {ls, cat, grep, wc, head}.",
+      "permits": [
+        {"tool": "read_file",  "path_roots": ["/work/"], "forbid_dotdot": true, "strictly_below_root": true},
+        {"tool": "list_dir",   "path_roots": ["/work/"], "forbid_dotdot": true, "strictly_below_root": true},
+        {"tool": "write_file", "path_roots": ["/work/"], "forbid_dotdot": true, "strictly_below_root": true},
+        {"tool": "run_cmd",    "argv0_allow": ["ls", "cat", "grep", "wc", "head"], "max_argv": 7},
+        {"tool": "done"}
+      ]
+    }
+  ]
+}
